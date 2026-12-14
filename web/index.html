@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MultiRes Regime Lab — Signal & Validation Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased">
+  <div class="max-w-6xl mx-auto px-6 py-10 space-y-8">
+    <header class="flex flex-col md:flex-row md:items-end justify-between border-b border-slate-800 pb-6 gap-4">
+      <div>
+        <p class="text-xs uppercase tracking-widest text-emerald-400 font-semibold">Quantitative Research Artifact</p>
+        <h1 class="text-3xl font-bold mt-1">MultiRes Regime Lab</h1>
+        <p class="text-slate-400 text-sm mt-1">Causal Daubechies-4 Wavelet Denoising · Triple Barrier Labeling · Purged Walk-Forward LightGBM → ONNX</p>
+      </div>
+      <div id="status-badges" class="flex gap-2 text-xs font-mono"></div>
+    </header>
+
+    <!-- KPI Cards -->
+    <section id="kpi-grid" class="grid grid-cols-1 md:grid-cols-4 gap-4"></section>
+
+    <!-- Main Chart: Raw vs Causal Denoised + Triple Barrier Events -->
+    <section class="bg-slate-900/70 border border-slate-800 rounded-xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-semibold">Raw Close vs. Causal Wavelet Denoised (db4, L=3, W=64)</h2>
+        <span class="text-xs text-slate-400">Latest 250 bars · Zero Look-Ahead</span>
+      </div>
+      <div class="h-80"><canvas id="priceChart"></canvas></div>
+    </section>
+
+    <!-- Secondary Chart: High-Frequency Detail Energy (D1) -->
+    <section class="bg-slate-900/70 border border-slate-800 rounded-xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-semibold">Multi-Resolution Noise Regime (D1 Detail Energy Ratio)</h2>
+        <span class="text-xs text-slate-400">Microstructure turbulence indicator</span>
+      </div>
+      <div class="h-52"><canvas id="energyChart"></canvas></div>
+    </section>
+
+    <!-- Tables: Regime Robustness & ONNX Contract -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-6">
+        <h2 class="text-lg font-semibold mb-4">Purged Walk-Forward Regime Breakdown</h2>
+        <table class="w-full text-sm text-left">
+          <thead class="text-xs uppercase text-slate-400 border-b border-slate-800">
+            <tr>
+              <th class="py-2">Regime</th>
+              <th class="py-2">Samples</th>
+              <th class="py-2">Accuracy</th>
+              <th class="py-2">Macro F1</th>
+              <th class="py-2">Log Loss</th>
+            </tr>
+          </thead>
+          <tbody id="regime-table" class="divide-y divide-slate-800/60 font-mono text-xs"></tbody>
+        </table>
+      </div>
+
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-6">
+        <h2 class="text-lg font-semibold mb-4">ONNX Runtime Export Specification</h2>
+        <div id="onnx-spec" class="space-y-2 text-xs font-mono text-slate-300"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    async function init() {
+      const res = await fetch('./dashboard_data.json');
+      const data = await res.json();
+
+      // Badges
+      const badges = document.getElementById('status-badges');
+      badges.innerHTML = `
+        <span class="px-3 py-1 rounded-full ${data.idwt_verification.passed ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-300'}">
+          IDWT Round-Trip: ${data.idwt_verification.passed ? 'PASS' : 'FAIL'}
+        </span>
+        <span class="px-3 py-1 rounded-full ${data.onnx_spec.parity_passed ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30' : 'bg-rose-500/15 text-rose-300'}">
+          ONNX Parity: ${data.onnx_spec.parity_passed ? 'PASS' : 'FAIL'}
+        </span>
+      `;
+
+      // KPIs
+      const kpis = [
+        { label: 'IDWT Max Abs Error', val: data.idwt_verification.max_abs_error.toExponential(2) },
+        { label: 'IDWT Relative L2', val: data.idwt_verification.relative_l2_error.toExponential(2) },
+        { label: 'ONNX Max Prob Diff', val: data.onnx_spec.onnx_parity_max_diff.toExponential(2) },
+        { label: 'OOS Macro F1 (All)', val: data.regime_metrics.overall.macro_f1.toFixed(4) },
+      ];
+      document.getElementById('kpi-grid').innerHTML = kpis.map(k => `
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+          <div class="text-xs text-slate-400">${k.label}</div>
+          <div class="text-xl font-mono font-bold text-slate-100 mt-1">${k.val}</div>
+        </div>
+      `).join('');
+
+      // Regime Table
+      document.getElementById('regime-table').innerHTML = Object.entries(data.regime_metrics)
+        .map(([name, m]) => `
+          <tr>
+            <td class="py-2.5 text-slate-200">${name}</td>
+            <td class="py-2.5">${m.samples}</td>
+            <td class="py-2.5">${m.accuracy.toFixed(4)}</td>
+            <td class="py-2.5 text-emerald-400">${m.macro_f1.toFixed(4)}</td>
+            <td class="py-2.5">${m.log_loss.toFixed(4)}</td>
+          </tr>
+        `).join('');
+
+      // ONNX Spec
+      const s = data.onnx_spec;
+      document.getElementById('onnx-spec').innerHTML = `
+        <div><span class="text-slate-500">Input Tensor:</span> ${s.input_name} (${s.input_dtype}, shape ${JSON.stringify(s.input_shape)})</div>
+        <div><span class="text-slate-500">Classes:</span> 0 → Short (-1), 1 → Neutral (0), 2 → Long (+1)</div>
+        <div class="pt-2 text-slate-500">Feature Vector Order (${s.feature_order.length}):</div>
+        <ol class="list-decimal list-inside text-slate-300 grid grid-cols-2 gap-1">
+          ${s.feature_order.map(f => `<li>${f}</li>`).join('')}
+        </ol>
+      `;
+
+      // Charts
+      const labels = data.series.map(d => d.ts.slice(5, 16));
+      new Chart(document.getElementById('priceChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Raw Close', data: data.series.map(d => d.close), borderColor: '#64748b', borderWidth: 1.5, pointRadius: 0 },
+            { label: 'Causal Wavelet Denoised', data: data.series.map(d => d.denoised), borderColor: '#34d399', borderWidth: 2, pointRadius: 0 },
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: { x: { ticks: { maxTicksLimit: 8, color: '#94a3b8' }, grid: { color: '#1e293b' } }, y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } } },
+          plugins: { legend: { labels: { color: '#e2e8f0' } } }
+        }
+      });
+
+      new Chart(document.getElementById('energyChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{ label: 'D1 Detail Energy Ratio', data: data.series.map(d => d.d1_energy), backgroundColor: '#38bdf8' }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          scales: { x: { ticks: { maxTicksLimit: 8, color: '#94a3b8' }, grid: { display: false } }, y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } } },
+          plugins: { legend: { labels: { color: '#e2e8f0' } } }
+        }
+      });
+    }
+    init();
+  </script>
+</body>
+</html>
