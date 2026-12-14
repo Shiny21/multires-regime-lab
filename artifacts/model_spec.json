@@ -1,0 +1,29 @@
+{
+  "model_file": "artifacts\\signal_model.onnx",
+  "input_name": "float_input",
+  "input_dtype": "float32",
+  "input_shape": [
+    "batch_size",
+    11
+  ],
+  "feature_order": [
+    "log_ret_1",
+    "log_ret_5",
+    "vol_20",
+    "hl_range",
+    "wt_denoised_slope",
+    "wt_residual",
+    "wt_denoised_ret",
+    "wt_approx_energy_ratio",
+    "wt_d1_energy_ratio",
+    "wt_d2_energy_ratio",
+    "wt_d3_energy_ratio"
+  ],
+  "class_mapping": {
+    "0": "short (-1)",
+    "1": "neutral (0)",
+    "2": "long (+1)"
+  },
+  "onnx_parity_max_diff": 1.5137334091752663e-07,
+  "parity_passed": true
+}
